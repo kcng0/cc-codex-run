@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9 — 2026-12-03
 
 - The `codex-delegate` skill has the `critic` role review a design once before implementation is dispatched, when the design sets a contract other modules build on (a kernel or shared-library API, a cross-module data shape, a configuration surface): is the contract bounded, does the upstream library already do it, does each setting sit at the right level. Design flaws were otherwise found after implementation, one fix round per module.
 - A fresh Claude subagent verifying Codex's work is told to run long commands in the foreground in pieces within its Bash timeout, or to poll their output, since background completion notifications often never reach a subagent and it sat idle after its test batches had finished.
