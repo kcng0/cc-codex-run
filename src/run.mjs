@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ensureDaemon, workspaceWriteConfig } from "./env.mjs";
-import { createJob, pruneJobs, recallSandbox, rememberSandbox } from "./jobs.mjs";
+import { createJob, followerOf, pruneJobs, recallSandbox, rememberSandbox } from "./jobs.mjs";
 import { ConnectionClosed, RpcError, TimeoutError, USER_INPUT, connect, control } from "./rpc.mjs";
 import { Stopped, currentStop } from "./signals.mjs";
 import {
@@ -43,6 +43,20 @@ export function settings(a, role) {
     sandbox: a.sandbox || role?.sandbox_mode || null,
     instr: role?.developer_instructions || null,
   };
+}
+
+// Interrupting a root turn does not stop the subagents it spawned: they keep running (and billing) on the daemon.
+// Interrupts the turns in progress on each given subagent thread; returns how many it interrupted
+export async function interruptSubagents(cl, subThreads) {
+  let n = 0;
+  for (const threadId of subThreads) {
+    const turns = (await cl.call("thread/read", { threadId, includeTurns: true })).thread.turns || [];
+    for (const t of turns.filter((x) => x.status === "inProgress")) {
+      await cl.call("turn/interrupt", { threadId, turnId: t.id });
+      n++;
+    }
+  }
+  return n;
 }
 
 // Walks parentThreadId up to the root thread (subagent questions are answered on their own thread, followed on the root)
@@ -121,8 +135,10 @@ export async function run(a, { role, schema, validate, version }) {
   const limitError = (hit) => (hit === "timeout"
     ? `wall-clock limit of ${a.timeout}s (-t) reached`
     : `no event from the turn for ${a.idle}s (--idle); last: ${lastEvent.method} at ${new Date(lastEvent.at).toISOString()}`);
+  const subThreads = () => [...threads].filter((t) => t !== tid);
   const interrupt = async (hit) => {
     await cl.call("turn/interrupt", { threadId: tid, turnId: turn.id });
+    await interruptSubagents(cl, subThreads());
     turn = null;
     status = limitStatus(hit);
     err = `${limitError(hit)}; the turn was interrupted and the thread kept (--resume ${tid} to continue)`;
@@ -133,7 +149,7 @@ export async function run(a, { role, schema, validate, version }) {
 
   try {
     cl = await connect(sock, eventsFd, true, version);
-    const config = { "agents.enabled": a.allowSubagents };
+    const config = {};
     if (s.effort) config.model_reasoning_effort = s.effort;
     // --answer/--attach may name a subagent thread; the run follows the root thread's turn
     const target = a.resume || a.answer || null;
@@ -215,6 +231,9 @@ export async function run(a, { role, schema, validate, version }) {
       }
     }
     const expired = !a.attach && Date.now() >= deadline;
+    // --resume while the thread is still working: the follow-up joins the turn in progress instead of waiting for it
+    const busy = a.resume && !a.answer && !a.review && !expired && opened?.thread?.status?.type === "active"
+      ? (await allTurns(cl, tid)).filter(inProgress).at(-1) : null;
 
     if (expired && turn) {
       await interrupt("timeout");
@@ -244,6 +263,15 @@ export async function run(a, { role, schema, validate, version }) {
         lastTurnId = last.id;
         status = last.status === "completed" ? "ok" : String(last.status);
         err = last.error?.message || "";
+      }
+    } else if (busy) {
+      const steered = await cl.call("turn/steer", { threadId: tid, input: [{ type: "text", text }], expectedTurnId: busy.id });
+      meta.steered = { turn: steered.turnId, follower: followerOf(tid, job) };
+      if (meta.steered.follower) {
+        // The client already following the turn reports the combined result; a second follower would only duplicate it
+        status = "steered";
+      } else {
+        follow(steered.turnId);
       }
     } else if (qLive.length) {
       meta.answered = asked.question.questions.map((x) => x.title || "");
@@ -383,8 +411,11 @@ export async function run(a, { role, schema, validate, version }) {
       if (turn !== null) {
         const turnId = turn.id;
         try {
-          await control(sock, version, (c) => c.call("turn/interrupt", { threadId: tid, turnId }), eventsFd);
-          err += "; interrupted the turn on the daemon";
+          const subs = await control(sock, version, async (c) => {
+            await c.call("turn/interrupt", { threadId: tid, turnId });
+            return interruptSubagents(c, subThreads());
+          }, eventsFd);
+          err += `; interrupted the turn on the daemon${subs ? ` and ${subs} subagent turn(s)` : ""}`;
         } catch (e2) {
           err += `; failed to interrupt the turn on the daemon: ${e2.message} (use codex-run --stop ${tid})`;
         }
@@ -424,7 +455,8 @@ export async function run(a, { role, schema, validate, version }) {
   const answerThread = questionThread || tid;
   const result = {
     status, job, session: tid, model: meta.model, effort: meta.effort, sandbox: meta.sandbox,
-    report: `${job}/report.md`, error: status === "ok" || status === "question" ? null : err,
+    report: `${job}/report.md`, error: status === "ok" || status === "question" || status === "steered" ? null : err,
+    steered: meta.steered || null,
     commands: a.review ? null : { file: commands.length ? `${job}/commands.jsonl` : null, count: commands.length, failed: failedCommands },
     touched: [...touched], answered: meta.answered || [], notSent: meta.notSent || null, inferred: meta.inferred || null,
     questions: status === "question" ? questions : [],

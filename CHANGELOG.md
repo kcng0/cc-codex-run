@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Removed `--allow-subagents`. Whether Codex spawns its own subagents now follows the role's `developer_instructions` and the user's AGENTS.md; codex-run adds nothing about them. The `agents.enabled=false` config it used to send by default had stopped having any effect (Codex now uses the `multi_agent_v2` feature), so runs without the flag were not actually kept from spawning subagents. A role that should stay in one thread says so in its instructions. Passing `--allow-subagents` is now a usage error.
+- Stopping a run also stops its subagents. Interrupting the root turn left the subagents it had spawned running on the daemon, so a stopped design task kept two `astra max` subagents working. On SIGTERM, on `-t`/`--idle` limits and with `--stop <thread>`, codex-run now also interrupts the turns in progress on the subagent threads under it.
+- `--resume` on a thread that is still working steers the follow-up into the turn in progress (`turn/steer`) instead of waiting for it to end, and returns at once with `status=steered`; the run already following the turn reports the combined result (with no other client following, this run follows it to the end). The `codex` skill tells Claude to send corrections, decisions and added cases for a running task this way as soon as they come up, instead of waiting for the run to finish and starting another turn.
+
 ## 0.1.9 — 2026-12-03
 
 - The `codex-delegate` skill has the `critic` role review a design once before implementation is dispatched, when the design sets a contract other modules build on (a kernel or shared-library API, a cross-module data shape, a configuration surface): is the contract bounded, does the upstream library already do it, does each setting sit at the right level. Design flaws were otherwise found after implementation, one fix round per module.

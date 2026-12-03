@@ -52,7 +52,7 @@ The plugin namespaces its skills (`codex-run:codex`). The other two methods inst
 
 ```bash
 codex-run --role implement -C ~/repo task.md            # new thread
-codex-run --resume <thread> -C ~/repo follow-up.md      # next turn on the same thread
+codex-run --resume <thread> -C ~/repo follow-up.md      # next turn on the same thread, or steered into the turn still running
 codex-run --answer <question thread> -C ~/repo answer.md
 codex-run --attach <thread> -C ~/repo
 codex-run --review --base main -C ~/repo [focus.md]
@@ -141,7 +141,7 @@ Each job directory holds `task.md`, `report.md`, `meta.json`, `events.jsonl`, `r
 - The `codex` skill pre-approves its own script (`allowed-tools`), so Claude can start Codex runs without a permission prompt. What Codex may then do is bounded only by the sandbox; choose roles and `-s` accordingly.
 - Runs use your Codex account and count against its usage limits.
 - Runs share the daemon with the Codex app: threads appear there, and the daemon keeps running after `codex-run` exits.
-- Codex's own subagents are off unless you pass `--allow-subagents`.
+- `codex-run` sends nothing about Codex's own subagents. Whether a run spawns them follows the role's `developer_instructions` and your AGENTS.md; to keep a role in one thread, say so in its instructions.
 
 ## Limitations
 

@@ -11,13 +11,13 @@ import { UsageError, ensureDaemon } from "./env.mjs";
 import { ConnectionClosed, RpcError, control, listAll } from "./rpc.mjs";
 import { SANDBOX_MODES, listRoles, loadRole } from "./roles.mjs";
 import { resolveJob, waitJob } from "./jobs.mjs";
-import { run } from "./run.mjs";
+import { interruptSubagents, run } from "./run.mjs";
 import { installSignalHandlers } from "./signals.mjs";
 
 // Replaced at build time with the package version
 const VERSION = typeof __CODEX_RUN_VERSION__ === "string" ? __CODEX_RUN_VERSION__ : "dev";
 
-const HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS] [--allow-subagents]
+const HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS]
                  -C DIR [--schema FILE] [--json] TASK_FILE
        codex-run --resume THREAD -C DIR [--role ROLE] [-s SANDBOX] [--schema FILE] FOLLOW_UP_FILE
        codex-run --answer THREAD -C DIR [--role ROLE] [--schema FILE] ANSWER_FILE
@@ -39,11 +39,11 @@ options:
                         Without either, Codex's own config (or the resumed thread) decides
   -t, --timeout SECONDS interrupt the turn after this long (default 14400)
   --idle SECONDS        interrupt the turn after this long without any event from it (default 1800)
-  --allow-subagents     let Codex spawn its own subagents (off by default)
   -C, --cd DIR          working directory
   --schema FILE         JSON Schema for the final message (turn outputSchema, validated locally too)
   --json                print one JSON object instead of key=value lines
-  --resume THREAD       continue an existing thread with a new turn
+  --resume THREAD       continue an existing thread with a new turn; while a turn is in progress, steer the
+                        follow-up into it (the run already following it reports the combined result)
   --answer THREAD       reply to status=question; THREAD is the question thread printed in that output
   --attach THREAD       follow the turn in progress on THREAD again without sending input
   --wait JOB            block until the run of JOB (printed as codex-run: job=... when it starts) ends, then
@@ -81,7 +81,6 @@ function parseCli(argv) {
         sandbox: { type: "string", short: "s" },
         timeout: { type: "string", short: "t" },
         idle: { type: "string" },
-        "allow-subagents": { type: "boolean" },
         cd: { type: "string", short: "C" },
         schema: { type: "string" },
         json: { type: "boolean" },
@@ -106,7 +105,7 @@ function parseCli(argv) {
   const o = parsed.values;
   if (parsed.positionals.length > 1) throw new UsageError(`unexpected arguments: ${parsed.positionals.slice(1).join(" ")}`);
   const a = {
-    role: o.role, model: o.model, effort: o.effort, sandbox: o.sandbox, allowSubagents: Boolean(o["allow-subagents"]),
+    role: o.role, model: o.model, effort: o.effort, sandbox: o.sandbox,
     dir: o.cd, schema: o.schema, json: Boolean(o.json), resume: o.resume, attach: o.attach, answer: o.answer,
     review: Boolean(o.review), base: o.base, commit: o.commit, task: parsed.positionals[0], timeout: 14400, idle: 1800,
   };
@@ -176,6 +175,11 @@ function formatText(r) {
     out.push(`not_sent=no question is waiting on ${r.notSent.thread}; the answer file was not sent; the turn was followed as with --attach, or read back if it had finished`);
     if (r.notSent.reply !== null) out.push(`prior_reply=${Array.from(r.notSent.reply.replace(/\s+/g, " ").trim()).slice(0, 200).join("")}`);
   }
+  if (r.steered) {
+    out.push(r.steered.follower
+      ? `steered=sent into turn ${r.steered.turn} in progress; job ${r.steered.follower} follows it and reports the combined result`
+      : `steered=sent into turn ${r.steered.turn} in progress; no other client was following it, so this run followed it to the end`);
+  }
   if (r.touched.length) out.push(`--- changed files (${r.touched.length}) ---`, ...r.touched);
   if (r.status === "question") {
     if (r.questionThread) out.push(`question_thread=${r.questionThread} (asked by a subagent)`);
@@ -187,13 +191,13 @@ function formatText(r) {
     });
     out.push("--- answer ---", r.answerCommand);
     if (multi) out.push(`answer file as JSON: {${r.questions.map((q) => `"${q.id}": "answer"`).join(", ")}}`);
-  } else if (r.status !== "ok") {
+  } else if (r.status !== "ok" && r.status !== "steered") {
     out.push("--- error ---", r.error);
   }
   return out.join("\n");
 }
 
-const exitCode = (status) => (status === "ok" || status === "question" ? 0 : 1);
+const exitCode = (status) => (status === "ok" || status === "question" || status === "steered" ? 0 : 1);
 
 async function waitFor(arg, seconds, json) {
   const job = resolveJob(arg);
@@ -248,9 +252,21 @@ async function stopThread(tid) {
     const turns = (await cl.call("thread/read", { threadId: tid, includeTurns: true })).thread.turns || [];
     const live = turns.filter((t) => t.status === "inProgress").map((t) => t.id);
     for (const turnId of live) await cl.call("turn/interrupt", { threadId: tid, turnId });
-    return live;
+    // Subagents outlive an interrupted root turn: stop the active threads descended from this one too
+    const loaded = (await listAll(cl, "thread/loaded/list", {})).map((x) => (typeof x === "string" ? x : x.id));
+    const all = new Map();
+    for (const id of loaded) all.set(id, (await cl.call("thread/read", { threadId: id, includeTurns: false })).thread);
+    const under = (t) => {
+      for (let p = t, seen = new Set(); p && !seen.has(p.id); seen.add(p.id), p = all.get(p.parentThreadId)) {
+        if (p.parentThreadId === tid) return true;
+      }
+      return false;
+    };
+    const subs = [...all.values()].filter((t) => t.status?.type === "active" && under(t)).map((t) => t.id);
+    return { live, subs: await interruptSubagents(cl, subs) };
   });
-  console.log(ids.length ? `interrupted ${ids.length} turn(s) on ${tid}` : `no turn in progress on ${tid}`);
+  const extra = ids.subs ? ` and ${ids.subs} subagent turn(s)` : "";
+  console.log(ids.live.length || ids.subs ? `interrupted ${ids.live.length} turn(s) on ${tid}${extra}` : `no turn in progress on ${tid}`);
 }
 
 // The bundled script lives in <skills>/codex/scripts/, so the shipped skills are two levels up

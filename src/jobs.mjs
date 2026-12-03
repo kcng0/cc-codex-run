@@ -63,6 +63,23 @@ export async function waitJob(job, seconds, pollMs = 1000) {
   }
 }
 
+// Another live job whose client follows this thread's turn (the run that started it, or an --attach), if any
+export function followerOf(tid, self) {
+  if (!fs.existsSync(jobsRoot())) return null;
+  for (const name of fs.readdirSync(jobsRoot())) {
+    const dir = path.join(jobsRoot(), name);
+    if (!name.startsWith("job-") || dir === self) continue;
+    let meta;
+    try {
+      meta = readJson(path.join(dir, "meta.json"));
+    } catch {
+      continue;
+    }
+    if (meta?.thread === tid && !meta.ended && meta.pid && alive(meta.pid)) return dir;
+  }
+  return null;
+}
+
 const alive = (pid) => {
   try {
     process.kill(pid, 0);

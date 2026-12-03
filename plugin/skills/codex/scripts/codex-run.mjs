@@ -11786,6 +11786,21 @@ async function waitJob(job, seconds, pollMs = 1e3) {
     await new Promise((r) => setTimeout(r, Math.min(pollMs, Math.max(0, deadline - Date.now()))));
   }
 }
+function followerOf(tid, self) {
+  if (!fs4.existsSync(jobsRoot())) return null;
+  for (const name of fs4.readdirSync(jobsRoot())) {
+    const dir = path3.join(jobsRoot(), name);
+    if (!name.startsWith("job-") || dir === self) continue;
+    let meta;
+    try {
+      meta = readJson(path3.join(dir, "meta.json"));
+    } catch {
+      continue;
+    }
+    if (meta?.thread === tid && !meta.ended && meta.pid && alive(meta.pid)) return dir;
+  }
+  return null;
+}
 var alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -11922,6 +11937,17 @@ function settings(a, role) {
     instr: role?.developer_instructions || null
   };
 }
+async function interruptSubagents(cl, subThreads) {
+  let n = 0;
+  for (const threadId of subThreads) {
+    const turns = (await cl.call("thread/read", { threadId, includeTurns: true })).thread.turns || [];
+    for (const t of turns.filter((x) => x.status === "inProgress")) {
+      await cl.call("turn/interrupt", { threadId, turnId: t.id });
+      n++;
+    }
+  }
+  return n;
+}
 async function rootOf(cl, id) {
   let cur = id;
   for (let depth = 0; depth < PARENT_DEPTH_LIMIT; depth++) {
@@ -11998,8 +12024,10 @@ async function run(a, { role, schema, validate, version }) {
   };
   const limitStatus = (hit) => hit === "timeout" ? `timeout(${a.timeout}s)` : `stalled(${a.idle}s)`;
   const limitError = (hit) => hit === "timeout" ? `wall-clock limit of ${a.timeout}s (-t) reached` : `no event from the turn for ${a.idle}s (--idle); last: ${lastEvent.method} at ${new Date(lastEvent.at).toISOString()}`;
+  const subThreads = () => [...threads].filter((t) => t !== tid);
   const interrupt = async (hit) => {
     await cl.call("turn/interrupt", { threadId: tid, turnId: turn.id });
+    await interruptSubagents(cl, subThreads());
     turn = null;
     status = limitStatus(hit);
     err = `${limitError(hit)}; the turn was interrupted and the thread kept (--resume ${tid} to continue)`;
@@ -12013,7 +12041,7 @@ async function run(a, { role, schema, validate, version }) {
   };
   try {
     cl = await connect(sock, eventsFd, true, version);
-    const config = { "agents.enabled": a.allowSubagents };
+    const config = {};
     if (s.effort) config.model_reasoning_effort = s.effort;
     const target = a.resume || a.answer || null;
     if (target) tid = a.answer ? await rootOf(cl, target) : target;
@@ -12089,6 +12117,7 @@ async function run(a, { role, schema, validate, version }) {
       }
     }
     const expired = !a.attach && Date.now() >= deadline;
+    const busy = a.resume && !a.answer && !a.review && !expired && opened?.thread?.status?.type === "active" ? (await allTurns(cl, tid)).filter(inProgress).at(-1) : null;
     if (expired && turn) {
       await interrupt("timeout");
     } else if (expired) {
@@ -12113,6 +12142,14 @@ async function run(a, { role, schema, validate, version }) {
         lastTurnId = last.id;
         status = last.status === "completed" ? "ok" : String(last.status);
         err = last.error?.message || "";
+      }
+    } else if (busy) {
+      const steered = await cl.call("turn/steer", { threadId: tid, input: [{ type: "text", text }], expectedTurnId: busy.id });
+      meta.steered = { turn: steered.turnId, follower: followerOf(tid, job) };
+      if (meta.steered.follower) {
+        status = "steered";
+      } else {
+        follow(steered.turnId);
       }
     } else if (qLive.length) {
       meta.answered = asked.question.questions.map((x) => x.title || "");
@@ -12249,8 +12286,11 @@ async function run(a, { role, schema, validate, version }) {
       if (turn !== null) {
         const turnId = turn.id;
         try {
-          await control(sock, version, (c) => c.call("turn/interrupt", { threadId: tid, turnId }), eventsFd);
-          err += "; interrupted the turn on the daemon";
+          const subs = await control(sock, version, async (c) => {
+            await c.call("turn/interrupt", { threadId: tid, turnId });
+            return interruptSubagents(c, subThreads());
+          }, eventsFd);
+          err += `; interrupted the turn on the daemon${subs ? ` and ${subs} subagent turn(s)` : ""}`;
         } catch (e2) {
           err += `; failed to interrupt the turn on the daemon: ${e2.message} (use codex-run --stop ${tid})`;
         }
@@ -12300,7 +12340,8 @@ async function run(a, { role, schema, validate, version }) {
     effort: meta.effort,
     sandbox: meta.sandbox,
     report: `${job}/report.md`,
-    error: status === "ok" || status === "question" ? null : err,
+    error: status === "ok" || status === "question" || status === "steered" ? null : err,
+    steered: meta.steered || null,
     commands: a.review ? null : { file: commands.length ? `${job}/commands.jsonl` : null, count: commands.length, failed: failedCommands },
     touched: [...touched],
     answered: meta.answered || [],
@@ -12326,7 +12367,7 @@ async function run(a, { role, schema, validate, version }) {
 
 // src/cli.mjs
 var VERSION = true ? "0.1.9" : "dev";
-var HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS] [--allow-subagents]
+var HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS]
                  -C DIR [--schema FILE] [--json] TASK_FILE
        codex-run --resume THREAD -C DIR [--role ROLE] [-s SANDBOX] [--schema FILE] FOLLOW_UP_FILE
        codex-run --answer THREAD -C DIR [--role ROLE] [--schema FILE] ANSWER_FILE
@@ -12348,11 +12389,11 @@ options:
                         Without either, Codex's own config (or the resumed thread) decides
   -t, --timeout SECONDS interrupt the turn after this long (default 14400)
   --idle SECONDS        interrupt the turn after this long without any event from it (default 1800)
-  --allow-subagents     let Codex spawn its own subagents (off by default)
   -C, --cd DIR          working directory
   --schema FILE         JSON Schema for the final message (turn outputSchema, validated locally too)
   --json                print one JSON object instead of key=value lines
-  --resume THREAD       continue an existing thread with a new turn
+  --resume THREAD       continue an existing thread with a new turn; while a turn is in progress, steer the
+                        follow-up into it (the run already following it reports the combined result)
   --answer THREAD       reply to status=question; THREAD is the question thread printed in that output
   --attach THREAD       follow the turn in progress on THREAD again without sending input
   --wait JOB            block until the run of JOB (printed as codex-run: job=... when it starts) ends, then
@@ -12389,7 +12430,6 @@ function parseCli(argv) {
         sandbox: { type: "string", short: "s" },
         timeout: { type: "string", short: "t" },
         idle: { type: "string" },
-        "allow-subagents": { type: "boolean" },
         cd: { type: "string", short: "C" },
         schema: { type: "string" },
         json: { type: "boolean" },
@@ -12418,7 +12458,6 @@ function parseCli(argv) {
     model: o.model,
     effort: o.effort,
     sandbox: o.sandbox,
-    allowSubagents: Boolean(o["allow-subagents"]),
     dir: o.cd,
     schema: o.schema,
     json: Boolean(o.json),
@@ -12499,6 +12538,9 @@ function formatText(r) {
     out.push(`not_sent=no question is waiting on ${r.notSent.thread}; the answer file was not sent; the turn was followed as with --attach, or read back if it had finished`);
     if (r.notSent.reply !== null) out.push(`prior_reply=${Array.from(r.notSent.reply.replace(/\s+/g, " ").trim()).slice(0, 200).join("")}`);
   }
+  if (r.steered) {
+    out.push(r.steered.follower ? `steered=sent into turn ${r.steered.turn} in progress; job ${r.steered.follower} follows it and reports the combined result` : `steered=sent into turn ${r.steered.turn} in progress; no other client was following it, so this run followed it to the end`);
+  }
   if (r.touched.length) out.push(`--- changed files (${r.touched.length}) ---`, ...r.touched);
   if (r.status === "question") {
     if (r.questionThread) out.push(`question_thread=${r.questionThread} (asked by a subagent)`);
@@ -12510,12 +12552,12 @@ function formatText(r) {
     });
     out.push("--- answer ---", r.answerCommand);
     if (multi) out.push(`answer file as JSON: {${r.questions.map((q) => `"${q.id}": "answer"`).join(", ")}}`);
-  } else if (r.status !== "ok") {
+  } else if (r.status !== "ok" && r.status !== "steered") {
     out.push("--- error ---", r.error);
   }
   return out.join("\n");
 }
-var exitCode = (status) => status === "ok" || status === "question" ? 0 : 1;
+var exitCode = (status) => status === "ok" || status === "question" || status === "steered" ? 0 : 1;
 async function waitFor(arg, seconds, json) {
   const job = resolveJob(arg);
   const w = await waitJob(job, seconds);
@@ -12567,9 +12609,20 @@ async function stopThread(tid) {
     const turns = (await cl.call("thread/read", { threadId: tid, includeTurns: true })).thread.turns || [];
     const live = turns.filter((t) => t.status === "inProgress").map((t) => t.id);
     for (const turnId of live) await cl.call("turn/interrupt", { threadId: tid, turnId });
-    return live;
+    const loaded = (await listAll(cl, "thread/loaded/list", {})).map((x) => typeof x === "string" ? x : x.id);
+    const all = /* @__PURE__ */ new Map();
+    for (const id of loaded) all.set(id, (await cl.call("thread/read", { threadId: id, includeTurns: false })).thread);
+    const under = (t) => {
+      for (let p = t, seen = /* @__PURE__ */ new Set(); p && !seen.has(p.id); seen.add(p.id), p = all.get(p.parentThreadId)) {
+        if (p.parentThreadId === tid) return true;
+      }
+      return false;
+    };
+    const subs = [...all.values()].filter((t) => t.status?.type === "active" && under(t)).map((t) => t.id);
+    return { live, subs: await interruptSubagents(cl, subs) };
   });
-  console.log(ids.length ? `interrupted ${ids.length} turn(s) on ${tid}` : `no turn in progress on ${tid}`);
+  const extra = ids.subs ? ` and ${ids.subs} subagent turn(s)` : "";
+  console.log(ids.live.length || ids.subs ? `interrupted ${ids.live.length} turn(s) on ${tid}${extra}` : `no turn in progress on ${tid}`);
 }
 function installSkills(dest, force) {
   const src = path5.resolve(path5.dirname(fileURLToPath2(import.meta.url)), "..", "..");

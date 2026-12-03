@@ -52,7 +52,7 @@ npx skills@latest add kcng0/cc-codex-run -a claude-code -s '*'
 
 ```bash
 codex-run --role implement -C ~/repo task.md            # 新会话
-codex-run --resume <thread> -C ~/repo follow-up.md      # 在同一会话上开下一轮
+codex-run --resume <thread> -C ~/repo follow-up.md      # 在同一会话上开下一轮；任务还在跑时直接插入当前这一轮
 codex-run --answer <提问线程> -C ~/repo answer.md
 codex-run --attach <thread> -C ~/repo
 codex-run --review --base main -C ~/repo [focus.md]
@@ -163,7 +163,7 @@ Codex 没有全局的 MCP 审批开关，只能按 server 单独设置（`[mcp_s
 - `codex` skill 预先批准了自己的脚本（`allowed-tools`），Claude 启动 Codex 任务时不会弹权限确认。之后 Codex 能做什么只受沙箱限制，请据此选择角色和 `-s`。
 - 运行消耗你的 Codex 账号额度。
 - 运行与 Codex app 共用 daemon：会话会出现在 Codex app 里，`codex-run` 退出后 daemon 仍在运行。
-- 除非加 `--allow-subagents`，Codex 自身的子代理是关闭的。
+- `codex-run` 不对 Codex 自己的子代理做任何设置。一次运行是否派子代理，取决于角色的 `developer_instructions` 和你的 AGENTS.md；想让某个角色只在单线程里做，就写进它的 instructions。
 
 ## 已知限制
 

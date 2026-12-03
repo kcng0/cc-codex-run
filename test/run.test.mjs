@@ -73,12 +73,60 @@ test("a turn that keeps producing events, if only from a subagent, outlasts --id
     }
     if (m.method === "turn/interrupt") p.respond(m.id, {});
   });
-  const r = await runCli(["--idle", "2", "--allow-subagents", "-C", dir, task], { dir, sock: srv.sock });
+  const r = await runCli(["--idle", "2", "-C", dir, task], { dir, sock: srv.sock });
   clearInterval(ticker);
   await srv.close();
   assert.equal(r.fields.status, "ok", r.stdout + r.stderr);
   assert.equal(report(r.fields), "finished");
   assert.equal(srv.calls("turn/interrupt").length, 0);
+});
+
+test("--resume while a turn is in progress steers into it, and leaves reporting to the run already following it", async () => {
+  const srv = await fakeServer(dir, (m, p) => {
+    if (m.method === "thread/resume") return p.respond(m.id, { ...opened("R"), thread: thread("R", { status: { type: "active" } }) });
+    if (m.method === "thread/read") return p.respond(m.id, { thread: thread("R", { turns: [{ id: "T1", status: "inProgress", items: [] }] }) });
+    if (m.method === "turn/steer") {
+      p.respond(m.id, { turnId: "T1" });
+      p.notify("item/completed", { threadId: "R", turnId: "T1", item: agentMessage("done with both") });
+      p.notify("turn/completed", { threadId: "R", turn: { id: "T1", status: "completed" } });
+    }
+  });
+  const followUp = path.join(dir, "follow-up.md");
+  fs.writeFileSync(followUp, "also cover the yaml case\n");
+  // No other client follows the turn: this run follows it to the end
+  const alone = await runCli(["--resume", "R", "-C", dir, followUp], { dir, sock: srv.sock });
+  // The run that started the turn is still following it: this run only steers
+  const follower = path.join(dir, "run-home", "jobs", "job-follower");
+  fs.mkdirSync(follower, { recursive: true });
+  fs.writeFileSync(path.join(follower, "meta.json"), JSON.stringify({ thread: "R", pid: process.pid }));
+  const steered = await runCli(["--resume", "R", "-C", dir, followUp], { dir, sock: srv.sock });
+  fs.rmSync(follower, { recursive: true });
+  await srv.close();
+  assert.equal(srv.calls("turn/start").length, 0);
+  assert.deepEqual(srv.calls("turn/steer").map((m) => m.params.expectedTurnId), ["T1", "T1"]);
+  assert.equal(alone.fields.status, "ok", alone.stdout + alone.stderr);
+  assert.equal(report(alone.fields), "done with both");
+  assert.equal(steered.fields.status, "steered", steered.stdout + steered.stderr);
+  assert.equal(steered.code, 0);
+  assert.match(steered.stdout, /job-follower follows it/);
+});
+
+test("a stop signal also interrupts the subagents the turn spawned", async () => {
+  let child;
+  const srv = await fakeServer(dir, (m, p) => {
+    if (m.method === "thread/start") return p.respond(m.id, opened("R"));
+    if (m.method === "turn/start") {
+      p.respond(m.id, { turn: { id: "T1" } });
+      p.notify("item/completed", { threadId: "R", turnId: "T1", item: { type: "subAgentActivity", id: "a1", kind: "started", agentThreadId: "S" } });
+      setTimeout(() => child.kill("SIGTERM"), 200);
+    }
+    if (m.method === "thread/read") return p.respond(m.id, { thread: thread("S", { turns: [{ id: "ST", status: "inProgress", items: [] }] }) });
+    if (m.method === "turn/interrupt") p.respond(m.id, {});
+  });
+  const r = await runCli(["-C", dir, task], { dir, sock: srv.sock, onSpawn: (c) => (child = c) });
+  await srv.close();
+  assert.equal(r.fields.status, "interrupted", r.stdout + r.stderr);
+  assert.deepEqual(srv.calls("turn/interrupt").map((m) => m.params), [{ threadId: "R", turnId: "T1" }, { threadId: "S", turnId: "ST" }]);
 });
 
 test("a stop signal while turn/start is pending still interrupts the new turn", async () => {
@@ -127,7 +175,7 @@ test("a subagent's blocking question is answered on the subagent thread and the 
       p.request(900, "item/tool/requestUserInput", { threadId: "S", turnId: "TS", itemId: "i", ...question });
     }
   });
-  const asked = await runCli(["--allow-subagents", "-C", dir, task], { dir, sock: srv.sock });
+  const asked = await runCli(["-C", dir, task], { dir, sock: srv.sock });
   await srv.close();
   assert.equal(asked.fields.status, "question", asked.stdout + asked.stderr);
   assert.equal(asked.fields.session, "R");
@@ -252,6 +300,7 @@ test("sandbox: role sandbox_mode applies, -s overrides it, and neither leaves Co
   assert.equal(starts[0].developerInstructions, "be careful\n");
   assert.equal(starts[1].sandbox, "workspace-write");
   assert.equal("sandbox" in starts[2], false);
+  assert.equal("developerInstructions" in starts[2], false);
   assert.deepEqual(sent, [{ type: "readOnly" }, { type: "workspaceWrite" }, null]);
   assert.equal(role.fields.sandbox, "read-only");
   assert.equal(override.fields.sandbox, "workspace-write");
@@ -357,7 +406,7 @@ test("an inferred completion whose turn the daemon reports as failed is not ok",
       p.respond(m.id, { thread: thread("R", { turns: [{ id: "T1", status: "failed", error: { message: "boom" }, items: [] }] }) });
     }
   });
-  const r = await runCli(["--allow-subagents", "-C", dir, task], { dir, sock: srv.sock });
+  const r = await runCli(["-C", dir, task], { dir, sock: srv.sock });
   await srv.close();
   assert.equal(r.code, 1);
   assert.equal(r.fields.status, "failed", r.stdout + r.stderr);
@@ -394,7 +443,7 @@ test("--attach does not infer completion while a re-seeded subagent is still act
     }
     if (m.method === "turn/interrupt") p.respond(m.id, {});
   });
-  const r = await runCli(["--attach", "R", "--allow-subagents", "-t", "7", "-C", dir], { dir, sock: srv.sock });
+  const r = await runCli(["--attach", "R", "-t", "7", "-C", dir], { dir, sock: srv.sock });
   await srv.close();
   assert.equal(r.fields.status, "timeout(7s)", r.stdout + r.stderr);
 });
@@ -411,7 +460,7 @@ test("an async question from a nested subagent not seen spawning is recognized b
       p.notify("item/completed", { threadId: "S2", turnId: "TS2", item: { ...agentMessage("need input"), questions: [{ title: "Go?", options: ["yes", "no"] }] } });
     }
   });
-  const r = await runCli(["--allow-subagents", "-C", dir, task], { dir, sock: srv.sock });
+  const r = await runCli(["-C", dir, task], { dir, sock: srv.sock });
   await srv.close();
   assert.equal(r.fields.status, "question", r.stdout + r.stderr);
   assert.match(r.fields.question_thread, /^S2 /);
@@ -454,7 +503,7 @@ test("a missing turn/completed is not reported as success while the daemon still
       p.respond(m.id, { thread: thread("R", { status: { type: th }, turns: [{ id: "T1", status: ts, items: [] }] }) });
     }
   });
-  const r = await runCli(["--allow-subagents", "-C", dir, task], { dir, sock: srv.sock });
+  const r = await runCli(["-C", dir, task], { dir, sock: srv.sock });
   await srv.close();
   assert.equal(r.fields.status, "ok", r.stdout + r.stderr);
   assert.equal(reads, 2);
