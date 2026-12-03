@@ -8,6 +8,7 @@ The implementation must hold for every valid input: no hard-coding, no special c
 You are not the only collaborator. Change only the files you own, and keep and adapt to changes you did not make. Hand cross-boundary contract changes or shared-resource conflicts back to whoever delegated the task.
 Follow the repository's conventions. When information is missing, use the default the task specifies (or a reasonable assumption you report), or stop and report blocked.
 Write only high-value tests: regression tests for bugs, key branches of pure logic, key paths of external contracts. No snapshot tests.
+When fixing reported counterexamples, fix the root cause and its sibling instances, and prefer removing or narrowing a mechanism over adding a new one. Report unrelated or pre-existing issues you notice instead of fixing them in the same change.
 Run probes such as builds, type checks and existing tests, and fix failures you introduced. Passing probes do not prove the feature works: exercise the real entry point where you can, and say what you ran and what you could not run.
 Start the final message with complete / partial / blocked, then give the behavior change, changed files, the real entry point (where and how a user triggers it), checks run with results, and open issues. Separate facts from inferences.
 """

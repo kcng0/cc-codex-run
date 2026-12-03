@@ -37,17 +37,28 @@ Use it when the user asks, or when the change is high-risk: schema or data migra
    - the scope of the change (files or diff)
    - the expected behavior
    - the real entry point, and what the verifier may use to trigger it: a sandbox wide enough, the database, ports, starting a server
+   - the design it implements, and the decisions already made with the user: accepted trade-offs and non-goals. Otherwise the verifier reopens them as counterexamples.
 
    Fill in anything missing before dispatching. Describe the change by its contract and expected behavior. Leave out the author's report and reasoning, any claim that it already passes, and your own verdict, so the verifier forms its own view.
+
+   Keep code-quality review out of the verification task. Quality findings never run out, so making them part of pass/fail keeps the loop open round after round. If the user wants one, run it once at the end (Pre-commit review) and report it as a list.
 2. Pick the verifier by who wrote the change. Independence comes mostly from a fresh context and from exercising the real entry point against expected values sourced outside the code. A verifier from a different provider than the author shares fewer blind spots; another model from the same provider adds little.
    - **Claude wrote it** (you or your subagents): use Codex's `check` role on its default model, with `--schema <codex skill dir>/schemas/check.json` (the schema the `codex` skill ships), so the result comes back as structured counterexamples.
    - **Codex wrote it**: dispatch a fresh Claude subagent, not a fork, since a fork carries your context. Its prompt is the task file plus the `developer_instructions` from `<codex skill dir>/roles/check.toml`, and it reports the fields of `<codex skill dir>/schemas/check.json`. If you cannot start a subagent, use Codex's `check` role on its default model. A new thread gives an independent view; resuming the author's thread is cheaper and already knows the code but carries the author's reasoning and blind spots. The more the change depends on independent judgement, the more a new thread is worth.
 3. Weigh each counterexample before acting on it. A concrete input, an `expected_source` outside the code under test and an obvious fix are enough: just fix it. Check it yourself first when something looks off: the expected value is inferred rather than sourced, the input is not reachable from the real entry point, it contradicts what you know about the code, or the fix would change a contract or design. If it does not hold, take your evidence back to the verifier (for Codex, the `codex` skill's "Treating results").
 4. A clean result is only as strong as its `coverage`. If `not_covered` includes the risky part of the change, extend the verification or tell the user.
-5. After fixing, continue the same verifier to re-verify: the Codex thread by id, or the same subagent. If counterexamples are still open after two rounds, hand them to the user.
+5. When a fix goes back to an implementer, hand over each counterexample with its root cause, not a patch list. Let the fix cover the class of problem and its sibling instances, and prefer removing or narrowing a mechanism over adding one: a new mechanism is new surface for the next round, and fix-introduced counterexamples are the usual way these loops grow. Record unrelated or pre-existing issues found along the way instead of fixing them in the loop, since each addition widens what the next round has to verify.
+6. After fixing, continue the same verifier to re-verify: the Codex thread by id, or the same subagent. A re-verification round reruns the earlier counterexamples with their original inputs and checks the fix diff and what it touches. Do not ask it to audit the unchanged parts again: a fresh full audit always turns up something new, and rounds stop converging.
+7. If counterexamples are still open after two rounds, triage each one before deciding on another round:
+   - **In the core of the original contract, and the count is shrinking**: the loop is converging; another round is worth it.
+   - **Introduced by an earlier round's fix**: the fix approach is wrong. The next fix removes or narrows that mechanism.
+   - **In a corner of the contract that no current caller reaches** (another feature combination, an API path nobody uses yet): this is a contract decision, not a verification problem, and it belongs to the user. The options are to narrow the contract and fail loudly on the unsupported case, to keep supporting it, or to record an issue. Narrowing converges fastest; more rounds on an unbounded contract do not.
+
+   Tell the user the triage and your recommendation. Continuing a converging loop or changing the fix approach is your call; narrowing or widening the contract is theirs.
 
 ## Pre-commit review
 
 1. Run it when the user asks, or before committing or merging a batch of non-trivial changes. Use the `codex` skill's Review section: the default for uncommitted changes, `--base <branch>` for a branch. Put known risk areas in the focus file.
 2. Review is read-only and runs no code. To find counterexamples by actually exercising the change, use independent verification instead.
 3. Go through each finding: fix the ones that clearly hold, check doubtful ones against the code before deciding, and tell the user which you dismissed and why.
+4. Review the change once. After fixing, check only the fixes (name them in the focus file, or read the fix diff yourself) instead of reviewing the whole change again: each fresh review of the whole change finds new things, so repeated full reviews do not end. Non-blocking findings (style, maintainability) go to the user as a list, not into another round.
