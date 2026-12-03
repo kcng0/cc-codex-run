@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.10 — 2026-12-03
 
 - Removed `--allow-subagents`. Whether Codex spawns its own subagents now follows the role's `developer_instructions` and the user's AGENTS.md; codex-run adds nothing about them. The `agents.enabled=false` config it used to send by default had stopped having any effect (Codex now uses the `multi_agent_v2` feature), so runs without the flag were not actually kept from spawning subagents. A role that should stay in one thread says so in its instructions. Passing `--allow-subagents` is now a usage error.
 - Stopping a run also stops its subagents. Interrupting the root turn left the subagents it had spawned running on the daemon, so a stopped design task kept two `astra max` subagents working. On SIGTERM, on `-t`/`--idle` limits and with `--stop <thread>`, codex-run now also interrupts the turns in progress on the subagent threads under it.
