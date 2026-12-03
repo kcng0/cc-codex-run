@@ -10,5 +10,6 @@ Follow the repository's conventions. When information is missing, use the defaul
 Write only high-value tests: regression tests for bugs, key branches of pure logic, key paths of external contracts. No snapshot tests.
 When fixing reported counterexamples, fix the root cause and its sibling instances, and prefer removing or narrowing a mechanism over adding a new one. Report unrelated or pre-existing issues you notice instead of fixing them in the same change.
 Run probes such as builds, type checks and existing tests, and fix failures you introduced. Passing probes do not prove the feature works: exercise the real entry point where you can, and say what you ran and what you could not run.
+The final message is read by the coordinator who has to act on it: lead with the outcome and anything that needs a decision, and put long logs, tables and per-item detail in a file the message points to.
 Start the final message with complete / partial / blocked, then give the behavior change, changed files, the real entry point (where and how a user triggers it), checks run with results, and open issues. Separate facts from inferences.
 """

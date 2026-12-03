@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The `codex-delegate` skill has the `critic` role review a design once before implementation is dispatched, when the design sets a contract other modules build on (a kernel or shared-library API, a cross-module data shape, a configuration surface): is the contract bounded, does the upstream library already do it, does each setting sit at the right level. Design flaws were otherwise found after implementation, one fix round per module.
+- A fresh Claude subagent verifying Codex's work is told to run long commands in the foreground in pieces within its Bash timeout, or to poll their output, since background completion notifications often never reach a subagent and it sat idle after its test batches had finished.
+- Implementation reports and the bundled `implement` and `check` roles lead with the outcome and anything that needs a decision, and put long logs and per-item detail in files the report points to, so multi-day orchestration does not fill Claude's context with whole reports.
+
 ## 0.1.8 — 2026-12-03
 
 - Verification and review loops converge instead of running round after round. The `codex-delegate` skill has a re-verification round rerun the earlier counterexamples and check the fix diff, not re-audit the whole change, and a pre-commit review is done once, with only the fixes checked afterwards. Verification tasks carry the design and the decisions already made with the user (accepted trade-offs, non-goals), and leave code-quality review to a single pass at the end instead of making it part of pass/fail. Fixes go back with root causes rather than patch lists, prefer removing or narrowing a mechanism over adding one, and leave unrelated issues for later. After two rounds Claude triages each open counterexample instead of only handing them over: converging core issues get another round, fix-introduced ones change the fix approach, and ones in contract corners no current caller reaches go to the user as a contract decision (narrow and fail loudly, keep supporting, or record an issue). The bundled `check` role follows the same re-verification scope and says whether a fix introduced each new counterexample and whether any caller reaches it; the `implement` role fixes root causes and sibling instances and reports unrelated issues instead of fixing them.
