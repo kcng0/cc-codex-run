@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8 — 2026-12-03
 
 - Verification and review loops converge instead of running round after round. The `codex-delegate` skill has a re-verification round rerun the earlier counterexamples and check the fix diff, not re-audit the whole change, and a pre-commit review is done once, with only the fixes checked afterwards. Verification tasks carry the design and the decisions already made with the user (accepted trade-offs, non-goals), and leave code-quality review to a single pass at the end instead of making it part of pass/fail. Fixes go back with root causes rather than patch lists, prefer removing or narrowing a mechanism over adding one, and leave unrelated issues for later. After two rounds Claude triages each open counterexample instead of only handing them over: converging core issues get another round, fix-introduced ones change the fix approach, and ones in contract corners no current caller reaches go to the user as a contract decision (narrow and fail loudly, keep supporting, or record an issue). The bundled `check` role follows the same re-verification scope and says whether a fix introduced each new counterexample and whether any caller reaches it; the `implement` role fixes root causes and sibling instances and reports unrelated issues instead of fixing them.
 
