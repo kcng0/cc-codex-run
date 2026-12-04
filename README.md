@@ -46,7 +46,7 @@ The plugin namespaces its skills (`codex-run:codex`). The other two methods inst
 ## Skills
 
 - **`codex`** teaches Claude how to dispatch, answer, resume, attach to, stop and review with `codex-run`.
-- **`codex-delegate`** is a delegation policy. By default Codex implements modules whose interface contract is fixed and does independent verification and pre-commit review; UI work stays with Claude. Verification goes to the other provider: Codex verifies Claude's changes, and a fresh Claude subagent verifies Codex's. Claude weighs Codex's counterexamples and review findings instead of accepting them outright, and checks the doubtful ones before acting. Every task carries your goal, non-goals and decisions in your words; anything beyond them comes to you as a decision instead of being built. Designs that set a contract other modules build on get one `critic` review before implementation is dispatched. Verification runs three to five acceptance scenarios drawn from that contract on their real entry points, and everyday changes get only the pre-commit review. Re-verification and re-review look only at the earlier findings and the fixes, with no hunting for sibling inputs, and after two rounds Claude triages what is still open: fix-introduced counterexamples change the fix approach on a new implementer thread, and ones in contract corners no caller reaches go to you as a contract decision. Your own CLAUDE.md can widen or narrow this.
+- **`codex-delegate`** is a delegation policy. By default Codex implements modules whose interface contract is fixed and does pre-commit review; UI work stays with Claude. Every task carries your goal, non-goals and decisions in your words; anything beyond them comes to you as a decision instead of being built. Claude writes three to five acceptance scenarios from that contract into each implementation task, the implementer runs them on their real entry points, and Claude triggers the entry point once itself. Designs that set a contract other modules build on get one `critic` review before implementation is dispatched. The review runs once; Claude weighs its findings instead of accepting them outright, then checks only the fixes. Your own CLAUDE.md can widen or narrow this.
 
 ## CLI
 
@@ -70,7 +70,7 @@ A run has two limits. `--idle` (default 1800 s) interrupts a turn that has produ
 
 ### Roles
 
-A role is a Codex agent TOML file. `--role NAME` reads `$CODEX_HOME/agents/NAME.toml` first and falls back to the examples bundled in `plugin/skills/codex/roles/` (`implement`, `check`, `critic`, `explore`). The bundled roles set no model, so your Codex config decides.
+A role is a Codex agent TOML file. `--role NAME` reads `$CODEX_HOME/agents/NAME.toml` first and falls back to the examples bundled in `plugin/skills/codex/roles/` (`implement`, `critic`, `explore`). The bundled roles set no model, so your Codex config decides.
 
 To customize a role, create a file of the same name in `$CODEX_HOME/agents/`; it shadows the bundled one. New names work the same way. `codex-run --roles` shows every role and marks the bundled ones. Only these keys are read:
 
