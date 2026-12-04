@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11 — 2026-12-04
+
+- Fix rounds no longer stay on the original implementer by default. The `codex-delegate` skill resumes the author's thread only for a first, local fix; once a fix introduces new counterexamples or two rounds have not converged, it starts a new implementer thread with the root cause, what was tried and why it failed, since the old thread's history anchors the next attempt on the failed approach. Independent verification of Codex's work uses a new thread when it falls back to Codex; resuming the author's thread is left for rerunning checks with fixed expected results. The `codex` skill's resume criteria match.
+
 ## 0.1.10 — 2026-12-03
 
 - Removed `--allow-subagents`. Whether Codex spawns its own subagents now follows the role's `developer_instructions` and the user's AGENTS.md; codex-run adds nothing about them. The `agents.enabled=false` config it used to send by default had stopped having any effect (Codex now uses the `multi_agent_v2` feature), so runs without the flag were not actually kept from spawning subagents. A role that should stay in one thread says so in its instructions. Passing `--allow-subagents` is now a usage error.

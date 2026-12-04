@@ -63,13 +63,13 @@ Script: `node ${CLAUDE_SKILL_DIR}/scripts/codex-run.mjs` (always call it with `n
 
 ## Resuming
 
-A thread holds one task, not a standing worker for a module or role: by default every task gets a new thread. Resume only when the next turn depends on **the same task's** context in that thread: filling in what a partial / blocked report lacked, re-checking counterexamples it reported, discussing a disagreement about its result, or continuing after `disconnected`.
+A thread holds one task, not a standing worker for a module or role: by default every task gets a new thread. Resume only when the next turn depends on **the same task's** context in that thread: filling in what a partial / blocked report lacked, re-checking counterexamples it reported, a first fix of counterexamples in its own work, discussing a disagreement about its result, or continuing after `disconnected`.
 
 Start a new thread, and hand over the needed conclusions in the task file, when:
 - it is a new task or goal (even with the same directory and role)
 - the direction changed
 - you need a different model or effort
-- the thread has many turns whose history would bias a new judgment
+- the thread's approach failed (a fix introduced new problems, or two rounds did not converge), so its history would anchor the next attempt
 - you need a judgment independent of earlier conclusions
 
 When unsure, start a new thread.

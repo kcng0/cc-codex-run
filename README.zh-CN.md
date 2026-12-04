@@ -46,7 +46,7 @@ npx skills@latest add kcng0/cc-codex-run -a claude-code -s '*'
 ## Skills
 
 - **`codex`**：教 Claude 用 `codex-run` 派发任务、答复提问、续接、重新跟随、停止和 review。
-- **`codex-delegate`**：委派策略。默认交给 Codex 的是三类工作：接口合同已定的模块实现、独立验收、提交前审查；UI 工作留给 Claude。验收交给另一家 provider：Claude 写的改动由 Codex 验收，Codex 写的改动由一个全新的 Claude subagent 验收。Claude 会权衡 Codex 给出的反例和 review 意见，不照单全收，可疑的先核实再处理。会成为其他模块所依赖合同的设计，派发实现前先由 `critic` 审一次。复验和复审只看上一轮的反例和修复本身；两轮后仍未解决的反例，Claude 会先分诊：由修复引入的，就换修法；落在当前没有调用方的合同边角的，作为合同决策交给你。范围可以在你自己的 CLAUDE.md 里放宽或收窄。
+- **`codex-delegate`**：委派策略。默认交给 Codex 的是三类工作：接口合同已定的模块实现、独立验收、提交前审查；UI 工作留给 Claude。验收交给另一家 provider：Claude 写的改动由 Codex 验收，Codex 写的改动由一个全新的 Claude subagent 验收。Claude 会权衡 Codex 给出的反例和 review 意见，不照单全收，可疑的先核实再处理。会成为其他模块所依赖合同的设计，派发实现前先由 `critic` 审一次。复验和复审只看上一轮的反例和修复本身；两轮后仍未解决的反例，Claude 会先分诊：由修复引入的，就新开 implementer 线程换修法；落在当前没有调用方的合同边角的，作为合同决策交给你。范围可以在你自己的 CLAUDE.md 里放宽或收窄。
 
 ## CLI
 
