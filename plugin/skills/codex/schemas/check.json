@@ -4,7 +4,7 @@
   "required": [
     "status",
     "summary",
-    "real_path",
+    "scenarios",
     "counterexamples",
     "optional_issues",
     "coverage",
@@ -24,27 +24,40 @@
       "type": "string",
       "description": "One-sentence conclusion; for partial / blocked, state why"
     },
-    "real_path": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "entry",
-        "actual_behavior"
-      ],
-      "properties": {
-        "entry": {
-          "type": "string",
-          "description": "The real entry point that was actually triggered"
-        },
-        "actual_behavior": {
-          "type": "string",
-          "description": "The behavior actually observed after triggering it"
+    "scenarios": {
+      "type": "array",
+      "description": "Each acceptance scenario the task lists, run through its real entry point",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenario",
+          "entry",
+          "actual_behavior",
+          "holds"
+        ],
+        "properties": {
+          "scenario": {
+            "type": "string"
+          },
+          "entry": {
+            "type": "string",
+            "description": "The real entry point that was actually triggered"
+          },
+          "actual_behavior": {
+            "type": "string",
+            "description": "The behavior actually observed"
+          },
+          "holds": {
+            "type": "boolean",
+            "description": "Whether the observed behavior matches the scenario's expected result"
+          }
         }
       }
     },
     "counterexamples": {
       "type": "array",
-      "description": "Only counterexamples that affect correctness or requirements",
+      "description": "Only counterexamples that break the contract, most severe first",
       "items": {
         "type": "object",
         "additionalProperties": false,

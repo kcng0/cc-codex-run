@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Delegated work stays inside what the user asked for. Every task file in the `codex-delegate` skill carries the contract: the user's goal, non-goals and decisions, in their words. A design, fix or finding that reaches past it goes to the user as a decision instead of being built, since each guarantee nobody asked for became new surface for counterexamples, round after round. The `critic` review checks a design against it, the bundled `check` role does not report behavior outside it as counterexamples, and the `implement` role fixes sibling instances only within it.
+- Re-verification is a regression rerun: the earlier counterexamples with their original inputs, plus the fix diff and what it touches. Root-cause and sibling coverage belongs to the implementer, so verification rounds no longer widen.
+- Verification runs acceptance scenarios instead of an open-ended hunt. The task lists three to five scenarios drawn from the contract (input, real entry point, expected result sourced outside the code); the `check` role runs each one, then reads the change along those paths for counterexamples, and widens the input surface only where the task asks. Reports rank counterexamples by severity. In `schemas/check.json`, `real_path` is replaced by a `scenarios` array (`scenario`, `entry`, `actual_behavior`, `holds`). Everyday changes get only the pre-commit review.
+- Task files carry what is particular to the task and point to the rest: the spec by path, and how to run the project through its `AGENTS.md`/`CLAUDE.md` instead of restating servers, databases and test commands. The interface contract is written out only when no spec fixes it yet, and file ownership only for parallel modules.
+- Implementation goes out one PR-sized slice per task, each on a new thread, instead of whole phases: a thread that ran for hours reread a context of several hundred thousand tokens on every call and lost quality as it compacted.
+- The `codex-delegate` skill is shorter; per-case defaults such as which changes count as high-risk are left to the user's and project's instructions.
+- Fixed: `--review` ran with the sandbox from Codex's config (for example `danger-full-access`) even though it is documented as read-only, since it takes no `-s` or role. Its thread now starts read-only, so the review subagent reads the code and runs only read-only commands. Model and effort still come from Codex's config unless `-m`/`-e` override them.
+
 ## 0.1.11 — 2026-12-04
 
 - Fix rounds no longer stay on the original implementer by default. The `codex-delegate` skill resumes the author's thread only for a first, local fix; once a fix introduces new counterexamples or two rounds have not converged, it starts a new implementer thread with the root cause, what was tried and why it failed, since the old thread's history anchors the next attempt on the failed approach. Independent verification of Codex's work uses a new thread when it falls back to Codex; resuming the author's thread is left for rerunning checks with fixed expected results. The `codex` skill's resume criteria match.

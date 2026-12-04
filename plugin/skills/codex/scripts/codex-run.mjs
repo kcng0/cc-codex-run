@@ -11933,7 +11933,8 @@ function settings(a, role) {
   return {
     model: a.model || !resuming && role?.model || null,
     effort: a.effort || !resuming && role?.model_reasoning_effort || null,
-    sandbox: a.sandbox || role?.sandbox_mode || null,
+    // --review takes no -s or role; without this the review thread inherits Codex's configured sandbox
+    sandbox: a.sandbox || role?.sandbox_mode || (a.review ? "read-only" : null),
     instr: role?.developer_instructions || null
   };
 }

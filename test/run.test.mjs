@@ -307,6 +307,22 @@ test("sandbox: role sandbox_mode applies, -s overrides it, and neither leaves Co
   assert.equal(none.fields.sandbox, "workspace-write");
 });
 
+test("--review starts its thread read-only instead of inheriting Codex's configured sandbox", async () => {
+  const srv = await fakeServer(dir, (m, p) => {
+    if (m.method === "thread/start") return p.respond(m.id, opened("R", { sandbox: m.params.sandbox ? { type: "readOnly" } : { type: "dangerFullAccess" } }));
+    if (m.method === "review/start") {
+      p.respond(m.id, { turn: { id: "T1" } });
+      p.notify("item/completed", { threadId: "R", turnId: "T1", item: { type: "exitedReviewMode", id: "x", review: "no findings" } });
+      p.notify("turn/completed", { threadId: "R", turn: { id: "T1", status: "completed" } });
+    }
+  });
+  const r = await runCli(["--review", "-C", dir], { dir, sock: srv.sock });
+  await srv.close();
+  assert.equal(r.code, 0);
+  assert.equal(srv.calls("thread/start")[0].params.sandbox, "read-only");
+  assert.equal(r.fields.sandbox, "read-only");
+});
+
 test("an explicit workspace-write turn keeps the network access and writable roots from Codex's config", async () => {
   const home = path.join(dir, "codex-home");
   fs.mkdirSync(home, { recursive: true });

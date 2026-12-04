@@ -90,7 +90,7 @@ A resumed thread keeps its model and effort and does not accept `-m`/`-e`. `--ro
 node ${CLAUDE_SKILL_DIR}/scripts/codex-run.mjs --review [--base <branch> | --commit <sha>] -C <repo> [focus file]
 ```
 
-Runs Codex's built-in read-only review of git changes; uncommitted changes (including untracked files) by default. The optional focus file names the risks to look at. `--review` takes no `--role`, `--resume`, `-s` or `--schema`.
+Runs Codex's built-in review of git changes in a read-only sandbox; uncommitted changes (including untracked files) by default. Model and effort come from Codex's config unless `-m`/`-e` override them. The optional focus file names the risks to look at. `--review` takes no `--role`, `--resume`, `-s` or `--schema`.
 
 ## Treating results
 
