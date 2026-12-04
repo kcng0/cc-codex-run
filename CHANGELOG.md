@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12 — 2026-12-05
 
 - Independent verification is removed. The `check` role and `schemas/check.json` are no longer bundled, and the `codex-delegate` skill covers implementation and pre-commit review only. An adversarial verifier always found another counterexample, and each one opened a fix round, so verification loops drifted from what the user asked for and did not converge. Its useful part, expected results that the author did not choose, moves into the implementation task: Claude writes three to five acceptance scenarios from the contract (more for high-risk changes), the `implement` role runs each through its real entry point and reports whether it holds, and Claude triggers the real entry point once itself. Code defects are left to one read-only review, whose rubric reports only defects the change introduced. Users who relied on `--role check` can keep their own copy in `$CODEX_HOME/agents/`.
 - Delegated work stays inside what the user asked for. Every task file carries the contract: the user's goal, non-goals and decisions, in their words, plus a path to the spec. A design, fix or finding that reaches past it goes to the user as a decision instead of being built. The `critic` review checks a design against it, and the `implement` role fixes sibling instances only within it.
