@@ -1,6 +1,6 @@
 {
   "name": "codex-run",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Hand work to OpenAI Codex. Claude answers its questions and keeps the run moving.",
   "author": {
     "name": "kcng0"

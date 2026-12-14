@@ -593,3 +593,26 @@ test("--wait on a job whose client died without a result reports orphaned with t
   assert.equal(w.fields.status, "orphaned", w.stdout);
   assert.match(w.stdout, /--attach R -C /);
 });
+
+test("ok runs print short reports inline and truncate long reports with the file path", async () => {
+  let msg = "short inline report";
+  const srv = await fakeServer(dir, (m, p) => {
+    if (m.method === "thread/start") return p.respond(m.id, opened("R"));
+    if (m.method === "turn/start") {
+      p.respond(m.id, { turn: { id: "T1" } });
+      p.notify("item/completed", { threadId: "R", turnId: "T1", item: agentMessage(msg) });
+      p.notify("turn/completed", { threadId: "R", turn: { id: "T1", status: "completed" } });
+    }
+  });
+  const shortRun = await runCli(["-C", dir, task], { dir, sock: srv.sock });
+  msg = "x".repeat(4500);
+  const longRun = await runCli(["-C", dir, task], { dir, sock: srv.sock });
+  await srv.close();
+
+  assert.equal(shortRun.fields.status, "ok", shortRun.stdout + shortRun.stderr);
+  assert.match(shortRun.stdout, /--- report ---\nshort inline report\n$/);
+
+  assert.equal(longRun.fields.status, "ok", longRun.stdout + longRun.stderr);
+  assert.match(longRun.stdout, /--- report \(first 4000 of 4500 chars; full report at .+report\.md\) ---\n/);
+  assert.equal(report(longRun.fields).length, 4500);
+});

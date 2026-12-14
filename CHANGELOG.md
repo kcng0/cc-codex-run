@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13 — 2026-12-14
+
+- Corrected: a role's `developer_instructions` cannot let Codex spawn subagents. Codex appends a notice after them that cancels earlier permission to delegate and allows subagents only when the task, AGENTS.md or a skill explicitly asks; 0.1.10 said the role decides. A role can still forbid them. The `codex` skill says so, and the `codex-delegate` skill has Claude allow read-only subagents in the task file when a slice needs wide reading or search, with the edits kept in the implementer's thread.
+- `codex-run` prints `ok` reports inline under `--- report ---` (up to 4,000 chars; longer reports are truncated with the path to `report.md`), so callers no longer have to shell out to read `report=` after every run.
+- Dropped the rigid `complete / partial / blocked` first-line convention from the `codex` skill and bundled `implement` role in favor of leading with the outcome and decisions/open issues. Updated `codex-delegate` to keep small fixes/follow-ups short, keep slow full-repo gates out of every Codex turn, avoid duplicate `/tmp` report files, and cap review–fix loops at two rounds.
+
 ## 0.1.12 — 2026-12-05
 
 - Independent verification is removed. The `check` role and `schemas/check.json` are no longer bundled, and the `codex-delegate` skill covers implementation and pre-commit review only. An adversarial verifier always found another counterexample, and each one opened a fix round, so verification loops drifted from what the user asked for and did not converge. Its useful part, expected results that the author did not choose, moves into the implementation task: Claude writes three to five acceptance scenarios from the contract (more for high-risk changes), the `implement` role runs each through its real entry point and reports whether it holds, and Claude triggers the real entry point once itself. Code defects are left to one read-only review, whose rubric reports only defects the change introduced. Users who relied on `--role check` can keep their own copy in `$CODEX_HOME/agents/`.

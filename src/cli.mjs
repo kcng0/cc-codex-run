@@ -160,6 +160,7 @@ function loadSchema(file) {
 }
 
 const show = (v) => (v === null || v === undefined ? "-" : String(v));
+const INLINE_REPORT_LIMIT = 4000;
 
 function formatText(r) {
   const out = [`status=${r.status}`, `job=${r.job}`, `session=${r.session}`, `model=${show(r.model)} ${show(r.effort)}`,
@@ -193,6 +194,13 @@ function formatText(r) {
     if (multi) out.push(`answer file as JSON: {${r.questions.map((q) => `"${q.id}": "answer"`).join(", ")}}`);
   } else if (r.status !== "ok" && r.status !== "steered") {
     out.push("--- error ---", r.error);
+  } else if (r.status === "ok" && r.report && fs.existsSync(r.report)) {
+    const body = fs.readFileSync(r.report, "utf8").trimEnd();
+    if (body) {
+      const chars = Array.from(body);
+      if (chars.length <= INLINE_REPORT_LIMIT) out.push("--- report ---", body);
+      else out.push(`--- report (first ${INLINE_REPORT_LIMIT} of ${chars.length} chars; full report at ${r.report}) ---`, chars.slice(0, INLINE_REPORT_LIMIT).join(""));
+    }
   }
   return out.join("\n");
 }

@@ -12367,7 +12367,7 @@ async function run(a, { role, schema, validate, version }) {
 }
 
 // src/cli.mjs
-var VERSION = true ? "0.1.12" : "dev";
+var VERSION = true ? "0.1.13" : "dev";
 var HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS]
                  -C DIR [--schema FILE] [--json] TASK_FILE
        codex-run --resume THREAD -C DIR [--role ROLE] [-s SANDBOX] [--schema FILE] FOLLOW_UP_FILE
@@ -12519,6 +12519,7 @@ function loadSchema(file) {
   }
 }
 var show = (v) => v === null || v === void 0 ? "-" : String(v);
+var INLINE_REPORT_LIMIT = 4e3;
 function formatText(r) {
   const out = [
     `status=${r.status}`,
@@ -12555,6 +12556,13 @@ function formatText(r) {
     if (multi) out.push(`answer file as JSON: {${r.questions.map((q) => `"${q.id}": "answer"`).join(", ")}}`);
   } else if (r.status !== "ok" && r.status !== "steered") {
     out.push("--- error ---", r.error);
+  } else if (r.status === "ok" && r.report && fs6.existsSync(r.report)) {
+    const body = fs6.readFileSync(r.report, "utf8").trimEnd();
+    if (body) {
+      const chars = Array.from(body);
+      if (chars.length <= INLINE_REPORT_LIMIT) out.push("--- report ---", body);
+      else out.push(`--- report (first ${INLINE_REPORT_LIMIT} of ${chars.length} chars; full report at ${r.report}) ---`, chars.slice(0, INLINE_REPORT_LIMIT).join(""));
+    }
   }
   return out.join("\n");
 }
