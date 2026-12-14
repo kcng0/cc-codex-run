@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14 — 2026-12-14
+
+- Tightened `codex-delegate` into a more concise, general, positively framed policy: defines blockers by real impact at the authoritative boundary, keeps non-blocking findings out of fix loops, and closes review fixes directly via the fix diff (reserving a second targeted review for structural rewrites).
+
 ## 0.1.13 — 2026-12-14
 
 - Corrected: a role's `developer_instructions` cannot let Codex spawn subagents. Codex appends a notice after them that cancels earlier permission to delegate and allows subagents only when the task, AGENTS.md or a skill explicitly asks; 0.1.10 said the role decides. A role can still forbid them. The `codex` skill says so, and the `codex-delegate` skill has Claude allow read-only subagents in the task file when a slice needs wide reading or search, with the edits kept in the implementer's thread.
