@@ -5,7 +5,7 @@
 | Path | What |
 |---|---|
 | `src/` | CLI source (`cli.mjs` entry, `run.mjs` turn state machine, `rpc.mjs` WebSocket JSON-RPC, `roles.mjs`, `jobs.mjs`, `env.mjs`, `turns.mjs`) |
-| `plugin/` | the Claude Code plugin: `.claude-plugin/plugin.json`, `skills/codex`, `skills/codex-delegate` |
+| `plugin/` | the Claude Code plugin: `.claude-plugin/plugin.json`, `skills/codex`, `skills/codex-delegate`, `skills/codex-image`; the build records the directories under `skills/` as what `--install-skills` installs |
 | `plugin/skills/codex/scripts/codex-run.mjs` | **generated** single-file bundle of `src/` (committed: plugin installs have no build step; also the npm `bin`) |
 | `plugin/skills/codex/scripts/THIRD_PARTY_LICENSES.md` | **generated** with the bundle: licenses of the npm packages it contains |
 | `.claude-plugin/marketplace.json` | marketplace manifest pointing at `./plugin` |

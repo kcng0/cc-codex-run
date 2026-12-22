@@ -1,6 +1,6 @@
 ---
 name: codex
-description: Run tasks on OpenAI Codex through the local Codex app-server daemon — pick a role or model, run several in the background, answer Codex's questions, resume a thread by id, or run Codex's built-in review. Use whenever you need to call Codex, including when the user wants Codex's own built-in tools such as its image generation.
+description: Run tasks on OpenAI Codex through the local Codex app-server daemon — pick a role or model, run several in the background, answer Codex's questions, resume a thread by id, or run Codex's built-in review. Use whenever you need to call Codex, including when the user wants Codex's own built-in tools.
 allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/codex-run.mjs *)
 ---
 
@@ -12,6 +12,7 @@ Script: `node ${CLAUDE_SKILL_DIR}/scripts/codex-run.mjs` (always call it with `n
 
 1. Write the task to a file. Codex cannot see this conversation, so the task must stand alone: goal, working directory, file ownership, known facts, constraints, a checkable definition of done, and what to do when information is missing (assume and report it, or stop and report blocked). Put one task in each run, and dispatch unrelated work separately.
    - For implementation or pre-commit review, load the `codex-delegate` skill before writing the task: it sets what each of those tasks must also contain.
+   - For generating or editing images, load the `codex-image` skill first, for the same reason.
    - Before a task that writes files, make sure the current state can be restored (commit, stash or a separate worktree): an interrupted run leaves its partial edits behind.
 2. Run it as a background Bash call (`run_in_background: true`) with the bare command below, without `&`, `nohup` or output redirection, so the harness notifies you when it ends. Its output starts with a `codex-run: job=<dir>` line (step 3 uses it):
 

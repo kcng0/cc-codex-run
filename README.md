@@ -32,7 +32,7 @@ From npm, as a CLI plus skills copied into `~/.claude/skills`:
 
 ```bash
 npm install -g cc-codex-run
-codex-run --install-skills          # add --force to move existing codex/codex-delegate skills aside
+codex-run --install-skills          # add --force to move existing skills of the same names aside
 ```
 
 With the [skills CLI](https://github.com/vercel-labs/skills), into the current project (`.claude/skills/`), or user-wide with `-g`:
@@ -41,12 +41,13 @@ With the [skills CLI](https://github.com/vercel-labs/skills), into the current p
 npx skills@latest add kcng0/cc-codex-run -a claude-code -s '*'
 ```
 
-The plugin namespaces its skills (`codex-run:codex`). The other two methods install plain `codex` and `codex-delegate` skills. If you already have a personal skill with one of those names in `~/.claude/skills`, it takes precedence over a project-level install, and a user-level install may replace it.
+The plugin namespaces its skills (`codex-run:codex`). The other two methods install plain `codex`, `codex-delegate` and `codex-image` skills. If you already have a personal skill with one of those names in `~/.claude/skills`, it takes precedence over a project-level install, and a user-level install may replace it.
 
 ## Skills
 
 - **`codex`** teaches Claude how to dispatch, answer, resume, attach to, stop and review with `codex-run`.
 - **`codex-delegate`** is a delegation policy. By default Codex implements modules whose interface contract is fixed and does pre-commit review; UI work stays with Claude. Every task carries your goal, non-goals and decisions in your words; anything beyond them comes to you as a decision instead of being built. Claude writes three to five acceptance scenarios from that contract into each implementation task, the implementer runs them on their real entry points, and Claude triggers the entry point once itself. Designs that set a contract other modules build on get one `critic` review before implementation is dispatched. The review runs once; Claude weighs its findings instead of accepting them outright, then checks only the fixes. Your own CLAUDE.md can widen or narrow this.
+- **`codex-image`** gets images out of Codex's built-in image generation. Claude writes a brief (purpose, scene, subject, framing, style, light, and three to five checks you can see in the picture), Codex's own `$imagegen` skill turns it into the prompt, and Claude opens the file and checks it. Fixes change one thing at a time on the same thread. To pin the Codex model for these runs, name it in your CLAUDE.md.
 
 ## CLI
 

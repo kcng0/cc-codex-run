@@ -32,7 +32,7 @@ Codex 中途提问时，Claude 依据任务、文档和代码当场作答，Code
 
 ```bash
 npm install -g cc-codex-run
-codex-run --install-skills          # 已有同名 codex / codex-delegate skill 时，加 --force 会先把它们改名备份
+codex-run --install-skills          # 已有同名 skill 时，加 --force 会先把它们改名备份
 ```
 
 也可以用 [skills CLI](https://github.com/vercel-labs/skills) 安装到当前项目（`.claude/skills/`），加 `-g` 则装到用户目录：
@@ -41,12 +41,13 @@ codex-run --install-skills          # 已有同名 codex / codex-delegate skill 
 npx skills@latest add kcng0/cc-codex-run -a claude-code -s '*'
 ```
 
-插件安装的 skill 带命名空间（`codex-run:codex`）。另外两种方式装的是不带命名空间的 `codex` 和 `codex-delegate`：如果 `~/.claude/skills` 里已有同名的个人 skill，它会优先于项目级安装的 skill 生效；用户级安装则可能把它覆盖掉。
+插件安装的 skill 带命名空间（`codex-run:codex`）。另外两种方式装的是不带命名空间的 `codex`、`codex-delegate` 和 `codex-image`：如果 `~/.claude/skills` 里已有同名的个人 skill，它会优先于项目级安装的 skill 生效；用户级安装则可能把它覆盖掉。
 
 ## Skills
 
 - **`codex`**：教 Claude 用 `codex-run` 派发任务、答复提问、续接、重新跟随、停止和 review。
 - **`codex-delegate`**：委派策略。默认交给 Codex 的是两类工作：接口合同已定的模块实现、提交前审查；UI 工作留给 Claude。每个任务都带上你的目标、非目标和已做决定（用你的原话）；超出这些的东西作为决策交给你，不会直接做进去。Claude 按合同为每个实现任务写 3–5 个验收场景，由 implementer 从真路径入口逐个跑，Claude 再亲自触发一次入口。会成为其他模块所依赖合同的设计，派发实现前先由 `critic` 审一次。审查只做一次；Claude 会权衡审查意见，不照单全收，修完后只检查修复部分。范围可以在你自己的 CLAUDE.md 里放宽或收窄。
+- **`codex-image`**：用 Codex 内置的生图能力出图。Claude 写画面 brief（用途、场景、主体、构图、风格、光线，以及 3–5 条看图就能判断的验收点），由 Codex 自带的 `$imagegen` skill 整理成提示词，出图后 Claude 亲自打开文件逐条验收。修改在同一会话上进行，每次只改一处。想固定这类任务用的 Codex 模型，写进你自己的 CLAUDE.md。
 
 ## CLI
 

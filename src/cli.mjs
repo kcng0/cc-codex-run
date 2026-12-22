@@ -16,6 +16,9 @@ import { installSignalHandlers } from "./signals.mjs";
 
 // Replaced at build time with the package version
 const VERSION = typeof __CODEX_RUN_VERSION__ === "string" ? __CODEX_RUN_VERSION__ : "dev";
+// Replaced at build time with the directory names in plugin/skills. Not read at run time: an installed copy
+// sits among the user's own skills
+const SKILLS = typeof __CODEX_RUN_SKILLS__ === "string" ? __CODEX_RUN_SKILLS__.split(",") : [];
 
 const HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS]
                  -C DIR [--schema FILE] [--json] TASK_FILE
@@ -57,7 +60,8 @@ options:
   --ps                  list threads with a turn in progress on the daemon
   --stop THREAD         interrupt the turn in progress on THREAD
   --version             print the codex-run version
-  --install-skills [DIR]  copy the codex and codex-delegate skills into DIR (default ~/.claude/skills);
+  --install-skills [DIR]  copy the shipped skills (${SKILLS.join(", ")})
+                        into DIR (default ~/.claude/skills);
                         --force moves existing skills of the same name aside as <name>.bak-<timestamp>
 
 environment:
@@ -281,21 +285,23 @@ async function stopThread(tid) {
 function installSkills(dest, force) {
   const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   const target = path.resolve(dest || path.join(os.homedir(), ".claude", "skills"));
-  const names = ["codex", "codex-delegate"].filter((n) => fs.existsSync(path.join(src, n, "SKILL.md")));
-  if (names.length !== 2) throw new UsageError(`bundled skills not found next to this script (${src})`);
-  const clashes = names.filter((n) => fs.existsSync(path.join(target, n)));
+  const missing = SKILLS.filter((n) => !fs.existsSync(path.join(src, n, "SKILL.md")));
+  if (!SKILLS.length || missing.length) {
+    throw new UsageError(`bundled skills not found next to this script (${src}): ${missing.join(", ")}`);
+  }
+  const clashes = SKILLS.filter((n) => fs.existsSync(path.join(target, n)));
   if (clashes.length && !force) {
     throw new UsageError(`already exists in ${target}: ${clashes.join(", ")} (re-run with --force to move them aside)`);
   }
   // Compare real paths: the target (or a skill in it) may be a symlink to this copy, e.g. /var -> /private/var on macOS
   const real = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : p);
-  if (names.some((n) => real(path.join(src, n)) === real(path.join(target, n)))) {
+  if (SKILLS.some((n) => real(path.join(src, n)) === real(path.join(target, n)))) {
     throw new UsageError(`${target} is where this script is installed; run --install-skills from another copy`);
   }
   fs.mkdirSync(target, { recursive: true });
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
   // Copy next to the destination first, so a failed copy never leaves the existing install moved away
-  const staged = names.map((n) => {
+  const staged = SKILLS.map((n) => {
     const tmp = path.join(target, `.${n}.installing-${process.pid}`);
     fs.rmSync(tmp, { recursive: true, force: true });
     fs.cpSync(path.join(src, n), tmp, { recursive: true });

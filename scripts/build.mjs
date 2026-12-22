@@ -5,6 +5,9 @@ import { build } from "esbuild";
 
 const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const outfile = new URL("../plugin/skills/codex/scripts/codex-run.mjs", import.meta.url).pathname;
+// A string, not an array: esbuild turns a non-primitive define into a module it initializes in every bundled file
+const skillsDir = new URL("../plugin/skills/", import.meta.url).pathname;
+const skills = fs.readdirSync(skillsDir).filter((n) => fs.existsSync(path.join(skillsDir, n, "SKILL.md"))).sort().join(",");
 
 const result = await build({
   entryPoints: [new URL("../src/cli.mjs", import.meta.url).pathname],
@@ -15,7 +18,7 @@ const result = await build({
   target: "node20",
   legalComments: "eof",
   metafile: true,
-  define: { __CODEX_RUN_VERSION__: JSON.stringify(pkg.version) },
+  define: { __CODEX_RUN_VERSION__: JSON.stringify(pkg.version), __CODEX_RUN_SKILLS__: JSON.stringify(skills) },
   // ws optionally requires native addons; without them it falls back to pure JS
   external: ["bufferutil", "utf-8-validate"],
   banner: {

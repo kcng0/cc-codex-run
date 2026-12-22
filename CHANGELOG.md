@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15 — 2026-12-22
+
+- New `codex-image` skill for generating and editing images with Codex's built-in image generation. Claude writes a brief of what the picture must show (purpose, format, scene, subject, framing, style, light, references) with three to five checks that can be seen in the result, and leaves prompt structure to Codex's own `$imagegen` skill. Claude then opens the file itself, compares the final prompt with the brief to tell a prompt miss from a rendering miss, and fixes one thing at a time on the same thread. The `codex` skill points to it.
+- `--install-skills` installs every skill the package ships. The list was hard-coded in the CLI, so a new skill would have been left out; the build now records it from `plugin/skills/`.
+
 ## 0.1.14 — 2026-12-14
 
 - Tightened `codex-delegate` into a more concise, general, positively framed policy: defines blockers by real impact at the authoritative boundary, keeps non-blocking findings out of fix loops, and closes review fixes directly via the fix diff (reserving a second targeted review for structural rewrites).

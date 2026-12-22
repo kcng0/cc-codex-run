@@ -12367,7 +12367,8 @@ async function run(a, { role, schema, validate, version }) {
 }
 
 // src/cli.mjs
-var VERSION = true ? "0.1.14" : "dev";
+var VERSION = true ? "0.1.15" : "dev";
+var SKILLS = true ? "codex,codex-delegate,codex-image".split(",") : [];
 var HELP = `usage: codex-run [--role ROLE] [-m MODEL] [-e EFFORT] [-s SANDBOX] [-t SECONDS]
                  -C DIR [--schema FILE] [--json] TASK_FILE
        codex-run --resume THREAD -C DIR [--role ROLE] [-s SANDBOX] [--schema FILE] FOLLOW_UP_FILE
@@ -12408,7 +12409,8 @@ options:
   --ps                  list threads with a turn in progress on the daemon
   --stop THREAD         interrupt the turn in progress on THREAD
   --version             print the codex-run version
-  --install-skills [DIR]  copy the codex and codex-delegate skills into DIR (default ~/.claude/skills);
+  --install-skills [DIR]  copy the shipped skills (${SKILLS.join(", ")})
+                        into DIR (default ~/.claude/skills);
                         --force moves existing skills of the same name aside as <name>.bak-<timestamp>
 
 environment:
@@ -12636,19 +12638,21 @@ async function stopThread(tid) {
 function installSkills(dest, force) {
   const src = path5.resolve(path5.dirname(fileURLToPath2(import.meta.url)), "..", "..");
   const target = path5.resolve(dest || path5.join(os2.homedir(), ".claude", "skills"));
-  const names = ["codex", "codex-delegate"].filter((n) => fs6.existsSync(path5.join(src, n, "SKILL.md")));
-  if (names.length !== 2) throw new UsageError(`bundled skills not found next to this script (${src})`);
-  const clashes = names.filter((n) => fs6.existsSync(path5.join(target, n)));
+  const missing = SKILLS.filter((n) => !fs6.existsSync(path5.join(src, n, "SKILL.md")));
+  if (!SKILLS.length || missing.length) {
+    throw new UsageError(`bundled skills not found next to this script (${src}): ${missing.join(", ")}`);
+  }
+  const clashes = SKILLS.filter((n) => fs6.existsSync(path5.join(target, n)));
   if (clashes.length && !force) {
     throw new UsageError(`already exists in ${target}: ${clashes.join(", ")} (re-run with --force to move them aside)`);
   }
   const real = (p) => fs6.existsSync(p) ? fs6.realpathSync(p) : p;
-  if (names.some((n) => real(path5.join(src, n)) === real(path5.join(target, n)))) {
+  if (SKILLS.some((n) => real(path5.join(src, n)) === real(path5.join(target, n)))) {
     throw new UsageError(`${target} is where this script is installed; run --install-skills from another copy`);
   }
   fs6.mkdirSync(target, { recursive: true });
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
-  const staged = names.map((n) => {
+  const staged = SKILLS.map((n) => {
     const tmp = path5.join(target, `.${n}.installing-${process.pid}`);
     fs6.rmSync(tmp, { recursive: true, force: true });
     fs6.cpSync(path5.join(src, n), tmp, { recursive: true });

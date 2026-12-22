@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { agentMessage, fakeServer, runCli, thread, tmpdir } from "./harness.mjs";
+import { agentMessage, fakeServer, runCli, SCRIPT, thread, tmpdir } from "./harness.mjs";
 
 let dir, task;
 before(() => {
@@ -427,6 +427,24 @@ test("an inferred completion whose turn the daemon reports as failed is not ok",
   assert.equal(r.code, 1);
   assert.equal(r.fields.status, "failed", r.stdout + r.stderr);
   assert.match(r.stdout, /boom/);
+});
+
+test("--install-skills installs every shipped skill and nothing that merely sits next to it", async () => {
+  const skills = path.resolve(path.dirname(SCRIPT), "..", "..");
+  const shipped = fs.readdirSync(skills).filter((n) => fs.existsSync(path.join(skills, n, "SKILL.md"))).sort();
+  const first = path.join(dir, "skills-a");
+  const r = await runCli(["--install-skills", first], { dir });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(fs.readdirSync(first).sort(), shipped);
+  // An installed copy lives among the user's own skills
+  fs.mkdirSync(path.join(first, "personal"));
+  fs.writeFileSync(path.join(first, "personal", "SKILL.md"), "mine\n");
+  const second = path.join(dir, "skills-b");
+  const { spawnSync } = await import("node:child_process");
+  const own = path.join(first, "codex", "scripts", "codex-run.mjs");
+  const copy = spawnSync(process.execPath, [own, "--install-skills", second], { encoding: "utf8" });
+  assert.equal(copy.status, 0, copy.stdout + copy.stderr);
+  assert.deepEqual(fs.readdirSync(second).sort(), shipped);
 });
 
 test("--install-skills refuses to replace the copy it runs from", async () => {
